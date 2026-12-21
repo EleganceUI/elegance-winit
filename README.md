@@ -1,12 +1,12 @@
-# elegance-winit
+# eleganceui-winit
 
-A fork of [winit](https://github.com/rust-windowing/winit) 0.30.13 for the [Elegance](https://github.com/EleganceUI) UI framework, published as `elegance-winit`. **Not affiliated with the winit project.** The library is still named `winit` (`use winit::...`), so it replaces winit in a dependency list:
+A fork of [winit](https://github.com/rust-windowing/winit) 0.30.13 for the [Elegance](https://github.com/EleganceUI) UI framework, published on crates.io as `eleganceui-winit` (this repository is `elegance-winit`). **Not affiliated with the winit project.** The library is still named `winit` (`use winit::...`), so it replaces winit in a dependency list:
 
 ```toml
-winit = { package = "elegance-winit", version = "0.30" }
+winit = { package = "eleganceui-winit", version = "0.30" }
 ```
 
-Do not depend on both `winit` and `elegance-winit` in one build: they would be two different crates with the same library name.
+Do not depend on both `winit` and `eleganceui-winit` in one build: they would be two different crates with the same library name.
 
 Changes on top of the unchanged 0.30.13 (each is a commit of its own, `git log`):
 
@@ -23,7 +23,7 @@ Licence: Apache-2.0, as winit; the `LICENSE` file and the copyright of the winit
 
 ## winit - Cross-platform window creation and management in Rust
 
-## [Documentation](https://docs.rs/elegance-winit)
+## [Documentation](https://docs.rs/eleganceui-winit)
 
 For features _within_ the scope of winit, see [FEATURES.md](FEATURES.md).
 

@@ -432,7 +432,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "elegance-winit"
+name = "eleganceui-winit"
 version = "0.30.13"
 dependencies = [
  "ahash",
