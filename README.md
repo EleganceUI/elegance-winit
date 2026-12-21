@@ -1,6 +1,6 @@
 # elegance-winit
 
-Forks of [winit](https://github.com/rust-windowing/winit) for the [Elegance](https://github.com/EleganceUI) UI framework, published on crates.io as `elegance-winit`. Not affiliated with the winit project.
+Forks of [winit](https://github.com/rust-windowing/winit) for the [Elegance](https://github.com/EleganceUI) UI framework, published on crates.io as `eleganceui-winit`. Not affiliated with the winit project.
 
 This branch is only an index. The code is on one branch per winit version:
 
