@@ -1,17 +1,27 @@
-# winit - Cross-platform window creation and management in Rust
+# elegance-winit
 
-[![Crates.io](https://img.shields.io/crates/v/winit.svg)](https://crates.io/crates/winit)
-[![Docs.rs](https://docs.rs/winit/badge.svg)](https://docs.rs/winit)
-[![Master Docs](https://img.shields.io/github/actions/workflow/status/rust-windowing/winit/docs.yml?branch=master&label=master%20docs
-)](https://rust-windowing.github.io/winit/winit/index.html)
-[![CI Status](https://github.com/rust-windowing/winit/workflows/CI/badge.svg)](https://github.com/rust-windowing/winit/actions)
+A fork of [winit](https://github.com/rust-windowing/winit) 0.30.13 for the [Elegance](https://github.com/EleganceUI) UI framework, published as `elegance-winit`. **Not affiliated with the winit project.** The library is still named `winit` (`use winit::...`), so it replaces winit in a dependency list:
 
 ```toml
-[dependencies]
-winit = "0.30.13"
+winit = { package = "elegance-winit", version = "=0.30.13-elegance.1" }
 ```
 
-## [Documentation](https://docs.rs/winit)
+Do not depend on both `winit` and `elegance-winit` in one build: they would be two different crates with the same library name.
+
+Changes on top of the unchanged 0.30.13 (each is a commit of its own, `git log`):
+
+- Wayland: a window can be an `xdg_popup` of another (`WindowAttributesExtWayland::with_popup`, `WindowExtWayland::set_popup_rect`, `supports_popups`).
+- Wayland: files dropped on a window are delivered through `wl_data_device`.
+- X11: `_NET_WM_SYNC_REQUEST` is handled, and the application acknowledges with `WindowExtX11::ack_sync_request` when it has drawn.
+- Windows: `WindowExtWindows::is_in_size_move`.
+
+Licence: Apache-2.0, as winit; the `LICENSE` file and the copyright of the winit contributors are kept. The rest of this file is winit's own README, without its badges and install line.
+
+---
+
+## winit - Cross-platform window creation and management in Rust
+
+## [Documentation](https://docs.rs/elegance-winit)
 
 For features _within_ the scope of winit, see [FEATURES.md](FEATURES.md).
 
@@ -35,7 +45,7 @@ another library.
 
 ## CONTRIBUTING
 
-For contributing guidelines see [CONTRIBUTING.md](./CONTRIBUTING.md).
+For contributing guidelines see [CONTRIBUTING.md](https://github.com/rust-windowing/winit/blob/master/CONTRIBUTING.md) of winit.
 
 ## MSRV Policy
 
