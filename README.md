@@ -6,6 +6,6 @@ This branch is only an index. The code is on one branch per winit version:
 
 | Branch | Based on | Crate version | Changes |
 | --- | --- | --- | --- |
-| [`elegance-0.30`](https://github.com/EleganceUI/elegance-winit/tree/elegance-0.30) | winit 0.30.13 | `0.30.13-elegance.N` | Wayland popups and file drops, X11 resize sync, Windows size-move query |
+| [`elegance-0.30`](https://github.com/EleganceUI/elegance-winit/tree/elegance-0.30) | winit 0.30.13 | `0.30.x` | Wayland popups and file drops, X11 resize sync, Windows size-move query |
 
 Each branch starts with an unchanged copy of the winit release, then one commit per change, so `git log` on the branch shows exactly what differs from upstream.
