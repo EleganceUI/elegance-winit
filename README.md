@@ -3,7 +3,7 @@
 A fork of [winit](https://github.com/rust-windowing/winit) 0.30.13 for the [Elegance](https://github.com/EleganceUI) UI framework, published as `elegance-winit`. **Not affiliated with the winit project.** The library is still named `winit` (`use winit::...`), so it replaces winit in a dependency list:
 
 ```toml
-winit = { package = "elegance-winit", version = "=0.30.13-elegance.1" }
+winit = { package = "elegance-winit", version = "0.30" }
 ```
 
 Do not depend on both `winit` and `elegance-winit` in one build: they would be two different crates with the same library name.
@@ -14,6 +14,8 @@ Changes on top of the unchanged 0.30.13 (each is a commit of its own, `git log`)
 - Wayland: files dropped on a window are delivered through `wl_data_device`.
 - X11: `_NET_WM_SYNC_REQUEST` is handled, and the application acknowledges with `WindowExtX11::ack_sync_request` when it has drawn.
 - Windows: `WindowExtWindows::is_in_size_move`.
+
+The crate version follows its own numbering: `0.30.13` is winit 0.30.13 plus these changes, and later releases of this fork bump the patch number whether or not winit has released that version. Check the branch for the winit version it is based on.
 
 Licence: Apache-2.0, as winit; the `LICENSE` file and the copyright of the winit contributors are kept. The rest of this file is winit's own README, without its badges and install line.
 
