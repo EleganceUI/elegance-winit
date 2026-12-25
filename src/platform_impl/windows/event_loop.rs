@@ -35,7 +35,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows_sys::Win32::UI::Input::Pointer::{
-    POINTER_FLAG_DOWN, POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
+    POINTER_FLAG_CANCELED, POINTER_FLAG_DOWN, POINTER_FLAG_UP, POINTER_FLAG_UPDATE,
 };
 use windows_sys::Win32::UI::Input::Touch::{
     CloseTouchInputHandle, GetTouchInputInfo, TOUCHEVENTF_DOWN, TOUCHEVENTF_MOVE, TOUCHEVENTF_UP,
@@ -44,7 +44,8 @@ use windows_sys::Win32::UI::Input::Touch::{
 use windows_sys::Win32::UI::Input::{RAWINPUT, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos,
-    GetMenu, LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostMessageW,
+    GetMenu, GetMessageExtraInfo, LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW,
+    PostMessageW,
     RegisterClassExW, RegisterWindowMessageA, SetCursor, SetWindowPos, TranslateMessage,
     CREATESTRUCTW, GIDC_ARRIVAL, GIDC_REMOVAL, GWL_STYLE, GWL_USERDATA, HTCAPTION, HTCLIENT,
     MINMAXINFO, MNC_CLOSE, MSG, MWMO_INPUTAVAILABLE, NCCALCSIZE_PARAMS, PM_REMOVE, PT_PEN,
@@ -56,8 +57,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_IME_SETCONTEXT, WM_IME_STARTCOMPOSITION, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WM_KEYDOWN,
     WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
     WM_MENUCHAR, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCACTIVATE, WM_NCCALCSIZE,
-    WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_PAINT, WM_POINTERDOWN, WM_POINTERUP,
-    WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE,
+    WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_PAINT, WM_POINTERCAPTURECHANGED,
+    WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_SETFOCUS, WM_SETTINGCHANGE,
     WM_SIZE, WM_SIZING, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TOUCH, WM_WINDOWPOSCHANGED,
     WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED,
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_OVERLAPPED, WS_POPUP, WS_VISIBLE,
@@ -1643,6 +1645,13 @@ unsafe fn public_window_callback_inner(
         WM_MOUSEMOVE => {
             use crate::event::WindowEvent::{CursorEntered, CursorLeft, CursorMoved};
 
+            // (Elegance) Ignore mouse moves synthesized from touch so touchscreens do not
+            // double-deliver both WindowEvent::Touch and cursor/mouse events.
+            if is_touch_emulated_mouse() {
+                result = ProcResult::Value(0);
+                return;
+            }
+
             let x = super::get_x_lparam(lparam as u32) as i32;
             let y = super::get_y_lparam(lparam as u32) as i32;
             let position = PhysicalPosition::new(x as f64, y as f64);
@@ -1783,6 +1792,12 @@ unsafe fn public_window_callback_inner(
             use crate::event::MouseButton::Left;
             use crate::event::WindowEvent::MouseInput;
 
+            // (Elegance) Ignore touch-synthesized mouse presses.
+            if is_touch_emulated_mouse() {
+                result = ProcResult::Value(0);
+                return;
+            }
+
             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
 
             update_modifiers(window, userdata);
@@ -1798,6 +1813,12 @@ unsafe fn public_window_callback_inner(
             use crate::event::ElementState::Released;
             use crate::event::MouseButton::Left;
             use crate::event::WindowEvent::MouseInput;
+
+            // (Elegance) Ignore touch-synthesized mouse releases.
+            if is_touch_emulated_mouse() {
+                result = ProcResult::Value(0);
+                return;
+            }
 
             unsafe { release_mouse(userdata.window_state_lock()) };
 
@@ -1815,6 +1836,12 @@ unsafe fn public_window_callback_inner(
             use crate::event::MouseButton::Right;
             use crate::event::WindowEvent::MouseInput;
 
+            // (Elegance) Ignore touch-synthesized mouse presses.
+            if is_touch_emulated_mouse() {
+                result = ProcResult::Value(0);
+                return;
+            }
+
             unsafe { capture_mouse(window, &mut userdata.window_state_lock()) };
 
             update_modifiers(window, userdata);
@@ -1830,6 +1857,12 @@ unsafe fn public_window_callback_inner(
             use crate::event::ElementState::Released;
             use crate::event::MouseButton::Right;
             use crate::event::WindowEvent::MouseInput;
+
+            // (Elegance) Ignore touch-synthesized mouse releases.
+            if is_touch_emulated_mouse() {
+                result = ProcResult::Value(0);
+                return;
+            }
 
             unsafe { release_mouse(userdata.window_state_lock()) };
 
@@ -2024,10 +2057,20 @@ unsafe fn public_window_callback_inner(
                 }
                 unsafe { pointer_infos.set_len(pointer_info_count) };
 
+                // (Elegance) Only consume touch pointer frames as WindowEvent::Touch; let pen
+                // fall through to DefWindowProc so stylus input delivers precision mouse events.
+                if !pointer_infos.iter().any(|info| info.pointerType == PT_TOUCH) {
+                    result = ProcResult::DefWindowProc(wparam);
+                    return;
+                }
+
                 // https://docs.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-getpointerframeinfohistory
                 // The information retrieved appears in reverse chronological order, with the most
                 // recent entry in the first row of the returned array
                 for pointer_info in pointer_infos.iter().rev() {
+                    if pointer_info.pointerType != PT_TOUCH {
+                        continue;
+                    }
                     let mut device_rect = mem::MaybeUninit::uninit();
                     let mut display_rect = mem::MaybeUninit::uninit();
 
@@ -2106,7 +2149,13 @@ unsafe fn public_window_callback_inner(
                     userdata.send_event(Event::WindowEvent {
                         window_id: RootWindowId(WindowId(window)),
                         event: WindowEvent::Touch(Touch {
-                            phase: if util::has_flag(pointer_info.pointerFlags, POINTER_FLAG_DOWN) {
+                            // (Elegance) Map POINTER_FLAG_CANCELED to TouchPhase::Cancelled.
+                            phase: if util::has_flag(
+                                pointer_info.pointerFlags,
+                                POINTER_FLAG_CANCELED,
+                            ) {
+                                TouchPhase::Cancelled
+                            } else if util::has_flag(pointer_info.pointerFlags, POINTER_FLAG_DOWN) {
                                 TouchPhase::Started
                             } else if util::has_flag(pointer_info.pointerFlags, POINTER_FLAG_UP) {
                                 TouchPhase::Ended
@@ -2127,6 +2176,33 @@ unsafe fn public_window_callback_inner(
                 unsafe { SkipPointerFrameMessages(pointer_id) };
             }
             result = ProcResult::Value(0);
+        },
+
+        // (Elegance) Forward touch pointer capture loss as TouchPhase::Cancelled; let non-touch
+        // pointers (e.g. pen/mouse) fall through to DefWindowProc so Windows completes their
+        // capture cleanup normally.
+        WM_POINTERCAPTURECHANGED => {
+            let pointer_id = super::loword(wparam as u32) as u32;
+            let mut pointer_type: i32 = 0;
+            let is_touch = util::GET_POINTER_TYPE.is_some_and(|GetPointerType| unsafe {
+                GetPointerType(pointer_id, &mut pointer_type) != 0 && pointer_type == PT_TOUCH
+            });
+
+            if is_touch {
+                userdata.send_event(Event::WindowEvent {
+                    window_id: RootWindowId(WindowId(window)),
+                    event: WindowEvent::Touch(Touch {
+                        phase: TouchPhase::Cancelled,
+                        location: PhysicalPosition::new(0.0, 0.0),
+                        force: None,
+                        id: pointer_id as u64,
+                        device_id: DEVICE_ID,
+                    }),
+                });
+                result = ProcResult::Value(0);
+            } else {
+                result = ProcResult::DefWindowProc(wparam);
+            }
         },
 
         WM_NCACTIVATE => {
@@ -2672,5 +2748,38 @@ fn get_pointer_move_kind(
         PointerMoveKind::Leave
     } else {
         PointerMoveKind::None
+    }
+}
+
+// (Elegance) Windows synthesizes mouse messages from touch input (bit 7 = 1) and pen input
+// (bit 7 = 0) with `MI_WP_SIGNATURE` in `GetMessageExtraInfo()`. Touch input is already delivered
+// via `WM_TOUCH` / `WM_POINTER*`, so ignore touch-emulated mouse messages while keeping real mouse
+// and pen messages intact.
+// https://learn.microsoft.com/en-us/windows/win32/tablet/system-events-and-mouse-messages
+fn is_touch_emulated_mouse() -> bool {
+    is_touch_extra_info(unsafe { GetMessageExtraInfo() } as usize)
+}
+
+fn is_touch_extra_info(info: usize) -> bool {
+    const MI_WP_SIGNATURE: usize = 0xFF51_5700;
+    const SIGNATURE_MASK: usize = 0xFFFF_FF00;
+    const TOUCH_BIT: usize = 0x80;
+
+    (info & SIGNATURE_MASK) == MI_WP_SIGNATURE && (info & TOUCH_BIT) != 0
+}
+
+#[cfg(test)]
+mod touch_dedup_tests {
+    use super::is_touch_extra_info;
+
+    #[test]
+    fn distinguishes_touch_from_mouse_and_pen() {
+        assert!(!is_touch_extra_info(0));
+        // Pen-emulated mouse message (MI_WP_SIGNATURE with bit 7 = 0).
+        assert!(!is_touch_extra_info(0xFF51_5700));
+        assert!(!is_touch_extra_info(0xFF51_5701));
+        // Touch-emulated mouse message (MI_WP_SIGNATURE with bit 7 = 1).
+        assert!(is_touch_extra_info(0xFF51_5780));
+        assert!(is_touch_extra_info(0xFF51_5783));
     }
 }

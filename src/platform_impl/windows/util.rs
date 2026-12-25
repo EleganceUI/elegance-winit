@@ -253,6 +253,9 @@ pub type GetPointerTouchInfo =
 
 pub type GetPointerPenInfo =
     unsafe extern "system" fn(point_id: u32, pen_info: *mut POINTER_PEN_INFO) -> BOOL;
+// (Elegance) Dynamically load GetPointerType for filtering WM_POINTERCAPTURECHANGED by pointer type.
+pub type GetPointerType =
+    unsafe extern "system" fn(pointer_id: u32, pointer_type: *mut i32) -> BOOL;
 
 pub(crate) static GET_DPI_FOR_WINDOW: Lazy<Option<GetDpiForWindow>> =
     Lazy::new(|| get_function!("user32.dll", GetDpiForWindow));
@@ -276,5 +279,8 @@ pub(crate) static GET_POINTER_DEVICE_RECTS: Lazy<Option<GetPointerDeviceRects>> 
     Lazy::new(|| get_function!("user32.dll", GetPointerDeviceRects));
 pub(crate) static GET_POINTER_TOUCH_INFO: Lazy<Option<GetPointerTouchInfo>> =
     Lazy::new(|| get_function!("user32.dll", GetPointerTouchInfo));
+// (Elegance)
+pub(crate) static GET_POINTER_TYPE: Lazy<Option<GetPointerType>> =
+    Lazy::new(|| get_function!("user32.dll", GetPointerType));
 pub(crate) static GET_POINTER_PEN_INFO: Lazy<Option<GetPointerPenInfo>> =
     Lazy::new(|| get_function!("user32.dll", GetPointerPenInfo));

@@ -1390,18 +1390,9 @@ impl EventProcessor {
             let id = xev.detail as u64;
             let location = PhysicalPosition::new(xev.event_x, xev.event_y);
 
-            // Mouse cursor position changes when touch events are received.
-            // Only the first concurrently active touch ID moves the mouse cursor.
-            if is_first_touch(&mut self.first_touch, &mut self.num_touch, id, phase) {
-                let event = Event::WindowEvent {
-                    window_id,
-                    event: WindowEvent::CursorMoved {
-                        device_id: mkdid(util::VIRTUAL_CORE_POINTER),
-                        position: location.cast(),
-                    },
-                };
-                callback(&self.target, event);
-            }
+            // (Elegance) Do not synthesize WindowEvent::CursorMoved for touch contacts;
+            // doing so triggers pointer hover before WindowEvent::Touch arrives.
+            let _ = is_first_touch(&mut self.first_touch, &mut self.num_touch, id, phase);
 
             let event = Event::WindowEvent {
                 window_id,
