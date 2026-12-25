@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.70.0"
 name = "eleganceui-winit"
-version = "0.30.13"
+version = "0.30.14"
 authors = [
     "The winit contributors",
     "Pierre Krieger <pierre.krieger1708@gmail.com>",
@@ -35,7 +35,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "winit 0.30.13 with additions for the Elegance UI framework: Wayland popups and file drops, X11 resize sync, Windows size-move query. Not affiliated with winit."
+description = "winit 0.30.13 with additions for the Elegance UI framework: Wayland popups and file drops, X11 resize sync and touch cursor suppression, Windows size-move query and touch deduplication. Not affiliated with winit."
 documentation = "https://docs.rs/eleganceui-winit"
 readme = "README.md"
 keywords = ["windowing"]

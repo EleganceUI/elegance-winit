@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "eleganceui-winit"
-version = "0.30.13"
+version = "0.30.14"
 dependencies = [
  "ahash",
  "android-activity",

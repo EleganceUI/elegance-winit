@@ -13,7 +13,9 @@ Changes on top of the unchanged 0.30.13 (each is a commit of its own, `git log`)
 - Wayland: a window can be an `xdg_popup` of another (`WindowAttributesExtWayland::with_popup`, `WindowExtWayland::set_popup_rect`, `supports_popups`).
 - Wayland: files dropped on a window are delivered through `wl_data_device`.
 - X11: `_NET_WM_SYNC_REQUEST` is handled, and the application acknowledges with `WindowExtX11::ack_sync_request` when it has drawn.
+- X11: `xinput2_touch` does not synthesize `WindowEvent::CursorMoved` alongside touch events.
 - Windows: `WindowExtWindows::is_in_size_move`.
+- Windows: touch-emulated mouse messages are filtered via `GetMessageExtraInfo()`, `WM_POINTER*` focuses on `PT_TOUCH` so pen falls through, and `POINTER_FLAG_CANCELED` / touch `WM_POINTERCAPTURECHANGED` emit `TouchPhase::Cancelled`.
 
 The crate version follows its own numbering: `0.30.13` is winit 0.30.13 plus these changes, and later releases of this fork bump the patch number whether or not winit has released that version. Check the branch for the winit version it is based on.
 
