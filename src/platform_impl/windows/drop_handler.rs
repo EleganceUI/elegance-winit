@@ -5,19 +5,21 @@ use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows_sys::core::{IUnknown, GUID, HRESULT};
-use windows_sys::Win32::Foundation::{DV_E_FORMATETC, HWND, POINTL, S_OK};
+use windows_sys::Win32::Foundation::{DV_E_FORMATETC, HWND, POINT, POINTL, S_OK};
+use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
 use windows_sys::Win32::System::Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
 use windows_sys::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_NONE};
 use windows_sys::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
 
 use tracing::debug;
 
+use crate::dpi::PhysicalPosition;
 use crate::platform_impl::platform::definitions::{
     IDataObjectVtbl, IDropTarget, IDropTargetVtbl, IUnknownVtbl,
 };
-use crate::platform_impl::platform::WindowId;
+use crate::platform_impl::platform::{WindowId, DEVICE_ID};
 
-use crate::event::Event;
+use crate::event::{Event, WindowEvent};
 use crate::window::WindowId as RootWindowId;
 
 #[repr(C)]
@@ -29,6 +31,8 @@ pub struct FileDropHandlerData {
     cursor_effect: u32,
     hovered_is_valid: bool, /* If the currently hovered item is not valid there must not be any
                              * `HoveredFileCancelled` emitted */
+    // (Elegance) Last client-area drag position emitted, to avoid redundant CursorMoved events.
+    last_drag_position: Option<(i32, i32)>,
 }
 
 pub struct FileDropHandler {
@@ -45,6 +49,7 @@ impl FileDropHandler {
             send_event,
             cursor_effect: DROPEFFECT_NONE,
             hovered_is_valid: false,
+            last_drag_position: None,
         });
         FileDropHandler { data: Box::into_raw(data) }
     }
@@ -80,13 +85,20 @@ impl FileDropHandler {
         this: *mut IDropTarget,
         pDataObj: *const IDataObject,
         _grfKeyState: u32,
-        _pt: *const POINTL,
+        pt: POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::HoveredFile;
         let drop_handler = unsafe { Self::from_interface(this) };
+        drop_handler.last_drag_position = None;
+        let mut position_sent = false;
         let hdrop = unsafe {
             Self::iterate_filenames(pDataObj, |filename| {
+                // (Elegance) Emit the drag entry cursor position before the first HoveredFile.
+                if !position_sent {
+                    position_sent = true;
+                    drop_handler.send_drag_position(pt, true);
+                }
                 drop_handler.send_event(Event::WindowEvent {
                     window_id: RootWindowId(WindowId(drop_handler.window)),
                     event: HoveredFile(filename),
@@ -106,10 +118,14 @@ impl FileDropHandler {
     pub unsafe extern "system" fn DragOver(
         this: *mut IDropTarget,
         _grfKeyState: u32,
-        _pt: *const POINTL,
+        pt: POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         let drop_handler = unsafe { Self::from_interface(this) };
+        // (Elegance) Report live pointer coordinates while hovering valid files.
+        if drop_handler.hovered_is_valid {
+            drop_handler.send_drag_position(pt, false);
+        }
         unsafe {
             *pdwEffect = drop_handler.cursor_effect;
         }
@@ -120,7 +136,9 @@ impl FileDropHandler {
     pub unsafe extern "system" fn DragLeave(this: *mut IDropTarget) -> HRESULT {
         use crate::event::WindowEvent::HoveredFileCancelled;
         let drop_handler = unsafe { Self::from_interface(this) };
+        drop_handler.last_drag_position = None;
         if drop_handler.hovered_is_valid {
+            drop_handler.hovered_is_valid = false;
             drop_handler.send_event(Event::WindowEvent {
                 window_id: RootWindowId(WindowId(drop_handler.window)),
                 event: HoveredFileCancelled,
@@ -134,19 +152,28 @@ impl FileDropHandler {
         this: *mut IDropTarget,
         pDataObj: *const IDataObject,
         _grfKeyState: u32,
-        _pt: *const POINTL,
+        pt: POINTL,
         _pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::DroppedFile;
         let drop_handler = unsafe { Self::from_interface(this) };
+        drop_handler.last_drag_position = None;
+        drop_handler.hovered_is_valid = false;
+        let mut position_sent = false;
         let hdrop = unsafe {
             Self::iterate_filenames(pDataObj, |filename| {
+                // (Elegance) Emit the exact drop cursor position before the first DroppedFile.
+                if !position_sent {
+                    position_sent = true;
+                    drop_handler.send_drag_position(pt, true);
+                }
                 drop_handler.send_event(Event::WindowEvent {
                     window_id: RootWindowId(WindowId(drop_handler.window)),
                     event: DroppedFile(filename),
                 });
             })
         };
+        drop_handler.last_drag_position = None;
         if let Some(hdrop) = hdrop {
             unsafe { DragFinish(hdrop) };
         }
@@ -158,9 +185,9 @@ impl FileDropHandler {
         unsafe { &mut *(this as *mut _) }
     }
 
-    unsafe fn iterate_filenames<F>(data_obj: *const IDataObject, callback: F) -> Option<HDROP>
+    unsafe fn iterate_filenames<F>(data_obj: *const IDataObject, mut callback: F) -> Option<HDROP>
     where
-        F: Fn(PathBuf),
+        F: FnMut(PathBuf),
     {
         let drop_format = FORMATETC {
             cfFormat: CF_HDROP,
@@ -213,6 +240,24 @@ impl FileDropHandler {
 impl FileDropHandlerData {
     fn send_event(&self, event: Event<()>) {
         (self.send_event)(event);
+    }
+
+    // (Elegance) Convert screen coordinates from IDropTarget to client physical coordinates
+    // and emit CursorMoved, matching the Wayland DnD backend.
+    fn send_drag_position(&mut self, pt: POINTL, always: bool) {
+        let mut point = POINT { x: pt.x, y: pt.y };
+        if unsafe { ScreenToClient(self.window, &mut point) } == 0 {
+            return;
+        }
+        if !always && self.last_drag_position == Some((point.x, point.y)) {
+            return;
+        }
+        self.last_drag_position = Some((point.x, point.y));
+        let position = PhysicalPosition::new(f64::from(point.x), f64::from(point.y));
+        self.send_event(Event::WindowEvent {
+            window_id: RootWindowId(WindowId(self.window)),
+            event: WindowEvent::CursorMoved { device_id: DEVICE_ID, position },
+        });
     }
 }
 

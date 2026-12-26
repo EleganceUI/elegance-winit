@@ -494,14 +494,10 @@ impl EventProcessor {
 
             let source_window = xev.data.get_long(0) as xproto::Window;
 
-            // Equivalent to `(x << shift) | y`
-            // where `shift = mem::size_of::<c_short>() * 8`
-            // Note that coordinates are in "desktop space", not "window space"
-            // (in X11 parlance, they're root window coordinates)
-            // let packed_coordinates = xev.data.get_long(2);
-            // let shift = mem::size_of::<libc::c_short>() * 8;
-            // let x = packed_coordinates >> shift;
-            // let y = packed_coordinates & !(x << shift);
+            // (Elegance) Decode root-window coordinates packed into data.l[2] as (x << 16) | y.
+            let packed_coordinates = xev.data.get_long(2);
+            let root_x = ((packed_coordinates >> 16) & 0xffff) as i16;
+            let root_y = (packed_coordinates & 0xffff) as i16;
 
             // By our own state flow, `version` should never be `None` at this point.
             let version = self.dnd.version.unwrap_or(5);
@@ -523,6 +519,23 @@ impl EventProcessor {
                 }
                 self.dnd.reset();
                 return;
+            }
+
+            // (Elegance) Report live pointer coordinates during OS file drag-over, matching the
+            // Wayland DnD backend.
+            if let Ok(origin) = wt.xconn.translate_coords(window, wt.root) {
+                let position = PhysicalPosition::new(
+                    f64::from(root_x) - f64::from(origin.dst_x),
+                    f64::from(root_y) - f64::from(origin.dst_y),
+                );
+                let event = Event::WindowEvent {
+                    window_id,
+                    event: WindowEvent::CursorMoved {
+                        device_id: mkdid(util::VIRTUAL_CORE_POINTER),
+                        position,
+                    },
+                };
+                callback(&self.target, event);
             }
 
             self.dnd.source_window = Some(source_window);
